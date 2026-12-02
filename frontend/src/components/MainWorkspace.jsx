@@ -9,7 +9,7 @@ import {
   ReactFlowProvider,
   getNodesBounds,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import SearchBar from "./SearchBar";
 import CourseNode from "./CourseNode";
 import "@xyflow/react/dist/style.css";
@@ -41,7 +41,10 @@ import {
   loadSavedGraph,
   saveGraph,
   saveOrientation,
+  toSavedGraph,
 } from "../storage/graphStorage";
+import { renewItems } from "../storage/expiringItems";
+import useSaveOnChange from "../hooks/useSaveOnChange";
 
 // How far past the outermost nodes you can pan, same on every side
 const PAN_PADDING = 200;
@@ -139,12 +142,14 @@ function MainWorkspace({ courseProgress }) {
 
     return graph;
   }
+
   // Save the graph after every change so it survives a page refresh.
-  // Skipped while a node is being dragged, so it is written once on drop instead of every frame.
-  useEffect(() => {
-    if (nodes.some((node) => node.dragging)) return;
-    saveGraph({ nodes, edges });
+  // Waits (null) while a node is being dragged, so it is written once on drop instead of every frame.
+  const graphToSave = useMemo(() => {
+    const isDragging = nodes.some((node) => node.dragging);
+    return isDragging ? null : toSavedGraph({ nodes, edges });
   }, [nodes, edges]);
+  useSaveOnChange(graphToSave, saveGraph);
 
   // Clears the workspace back to an empty graph
   function handleReset() {
@@ -242,6 +247,8 @@ function MainWorkspace({ courseProgress }) {
     orientationRef.current = next;
     setOrientation(next);
     saveOrientation(next);
+    // Counts as a change even when no node moves, so the saved data's expiration restarts
+    renewItems();
     setNodes(converted.nodes);
     setEdges(converted.edges);
     setFocusRequest({ ids: [] });

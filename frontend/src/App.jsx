@@ -9,15 +9,17 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import TutorialGuide from "./components/TutorialGuide";
 import TipsPanel from "./components/TipsPanel";
 import { TutorialActionProvider } from "./components/TutorialActionContext";
-import usePersistentMap from "./hooks/usePersistentMap";
-
-// Bump the version when the saved shape changes, so old data is ignored
-const COMPLETED_COURSES_KEY = "antieligible.completedCourses.v1";
-const INPROGRESS_COURSES_KEY = "antieligible.inprogressCourses.v1";
+import useCourseTracker from "./hooks/useCourseTracker";
+import useSavedDataExpiration from "./hooks/useSavedDataExpiration";
 
 const TUTORIAL_SEEN_KEY = "antieligible-tutorial-seen";
 
-function AppContent({ courseProgress, completedCourses, inprogressCourses }) {
+function AppContent({
+  courseProgress,
+  completedCourses,
+  inprogressCourses,
+  reloadTracker,
+}) {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
   const [searchWorkspaceKey, setSearchWorkspaceKey] = useState(0);
@@ -35,7 +37,25 @@ function AppContent({ courseProgress, completedCourses, inprogressCourses }) {
     courseProgress.inprogress.setCourses(new Map(snapshot.inprogress));
     tutorialProgressSnapshot.current = null;
     setSearchWorkspaceKey((key) => key + 1);
-  }, [courseProgress.completed.setCourses, courseProgress.inprogress.setCourses]);
+  }, [
+    courseProgress.completed.setCourses,
+    courseProgress.inprogress.setCourses,
+  ]);
+
+  // Makes the sidebar and graph show what is in localStorage now
+  const reloadSavedData = useCallback(() => {
+    const tracker = reloadTracker();
+    // Otherwise closing the tour would bring the old courses back
+    if (tutorialProgressSnapshot.current) {
+      tutorialProgressSnapshot.current = {
+        completed: tracker.completedCourses,
+        inprogress: tracker.inprogressCourses,
+      };
+    }
+    // A new key remounts the workspace, which loads the saved graph again
+    setSearchWorkspaceKey((key) => key + 1);
+  }, [reloadTracker]);
+  useSavedDataExpiration(reloadSavedData);
 
   // Show the guided tour automatically on a first visit. The Tutorial button
   // in the header can reopen it whenever someone wants a refresher.
@@ -61,7 +81,10 @@ function AppContent({ courseProgress, completedCourses, inprogressCourses }) {
   }, [restoreTutorialProgress]);
 
   const startTutorial = useCallback(() => {
-    tutorialProgressSnapshot.current = {completed: new Map(completedCourses), inprogress: new Map(inprogressCourses)};
+    tutorialProgressSnapshot.current = {
+      completed: new Map(completedCourses),
+      inprogress: new Map(inprogressCourses),
+    };
     setTipsOpen(false);
     setTutorialOpen(true);
   }, [completedCourses, inprogressCourses]);
@@ -69,50 +92,61 @@ function AppContent({ courseProgress, completedCourses, inprogressCourses }) {
   return (
     <TutorialActionProvider>
       <>
-      <div id="app-page">
-        <Header
-          onStartTutorial={startTutorial}
-          onOpenTips={() => setTipsOpen(true)}
-        />
-        <div id="app-body">
-          <SideBarProgressTracker
-            completedCourses={completedCourses}
-            inprogressCourses={inprogressCourses}
+        <div id="app-page">
+          <Header
+            onStartTutorial={startTutorial}
+            onOpenTips={() => setTipsOpen(true)}
           />
-          <div id="main-container">
-            <Routes>
-              <Route
-                path="/"
-                element={<MainWorkspace courseProgress={courseProgress} key={searchWorkspaceKey} />}
-              />
-              <Route
-                path="/search"
-                element={<MainWorkspace courseProgress={courseProgress} key={searchWorkspaceKey} />}
-              />
-              <Route path="/planner" element={<CoursePlanner />} />
-            </Routes>
+          <div id="app-body">
+            <SideBarProgressTracker
+              completedCourses={completedCourses}
+              inprogressCourses={inprogressCourses}
+            />
+            <div id="main-container">
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <MainWorkspace
+                      courseProgress={courseProgress}
+                      key={searchWorkspaceKey}
+                    />
+                  }
+                />
+                <Route
+                  path="/search"
+                  element={
+                    <MainWorkspace
+                      courseProgress={courseProgress}
+                      key={searchWorkspaceKey}
+                    />
+                  }
+                />
+                <Route path="/planner" element={<CoursePlanner />} />
+              </Routes>
+            </div>
           </div>
         </div>
-      </div>
 
-      <TutorialGuide
-        key={tutorialOpen ? "tutorial-open" : "tutorial-closed"}
-        open={tutorialOpen}
-        onClose={closeTutorial}
-      />
-      <TipsPanel open={tipsOpen} onClose={() => setTipsOpen(false)} />
+        <TutorialGuide
+          key={tutorialOpen ? "tutorial-open" : "tutorial-closed"}
+          open={tutorialOpen}
+          onClose={closeTutorial}
+        />
+        <TipsPanel open={tipsOpen} onClose={() => setTipsOpen(false)} />
       </>
     </TutorialActionProvider>
   );
 }
 
 export default function App() {
-  const [completedCourses, setCompletedCourses] = usePersistentMap(
-    COMPLETED_COURSES_KEY,
-  );
-  const [inprogressCourses, setInprogressCourses] = usePersistentMap(
-    INPROGRESS_COURSES_KEY,
-  );
+  const {
+    completedCourses,
+    setCompletedCourses,
+    inprogressCourses,
+    setInprogressCourses,
+    reloadTracker,
+  } = useCourseTracker();
 
   const courseProgress = {
     completed: {
@@ -130,6 +164,7 @@ export default function App() {
         courseProgress={courseProgress}
         completedCourses={completedCourses}
         inprogressCourses={inprogressCourses}
+        reloadTracker={reloadTracker}
       />
     </BrowserRouter>
   );

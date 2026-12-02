@@ -18,6 +18,14 @@ export function writeItem(key, value) {
   }
 }
 
+export function removeItem(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage is unavailable, so there is nothing to remove
+  }
+}
+
 export function readJSON(key, fallback) {
   const raw = readItem(key);
   if (raw === null) return fallback;
