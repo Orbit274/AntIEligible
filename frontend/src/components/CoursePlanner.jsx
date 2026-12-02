@@ -5,9 +5,9 @@ import PlannerYear from "./PlannerYear";
 import ViewerPlanActions from "./ViewerPlanActions";
 import CourseDetailsPanel from "./CourseDetailsPanel";
 import {
-    MAX_YEARS, 
-    emptyPlan, 
-    addYear, 
+    MAX_YEARS,
+    emptyPlan,
+    addYear,
     removeYear, 
     addCourse, 
     removeCourse, 
@@ -18,9 +18,15 @@ import {
 } from "../planner/plan";
 import { readDraggedCourse, writeDraggedCourse } from "../planner/dragAndDrop";
 import { useTutorialActions } from "./TutorialActionContext";
+import { loadSavedPlan, savePlan } from "../storage/plannerStorage";
+import useSaveOnChange from "../hooks/useSaveOnChange";
 
-function Planner() {
-  const [plan, setPlan] = useState(emptyPlan);
+// sandbox: start empty and never save (used by the tutorial, so it can't touch the real plan)
+function Planner({ sandbox = false }) {
+  // Restored from localStorage on mount and saved whenever it changes
+  const [plan, setPlan] = useState(sandbox ? emptyPlan : loadSavedPlan);
+  // null tells useSaveOnChange to never save
+  useSaveOnChange(sandbox ? null : plan, savePlan);
   const [target, setTarget] = useState("1:Fall");
   const [viewed, setViewed] = useState(null);
   const { reportTutorialAction } = useTutorialActions();

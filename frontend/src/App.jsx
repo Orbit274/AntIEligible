@@ -122,7 +122,18 @@ function AppContent({
                     />
                   }
                 />
-                <Route path="/planner" element={<CoursePlanner />} />
+                <Route
+                  path="/planner"
+                  element={
+                    // The tour plans COMPSCI 161 into Year 1, so it gets an empty
+                    // planner that is never saved. The new key remounts it when the
+                    // tour opens or closes, bringing the saved plan back untouched.
+                    <CoursePlanner
+                      key={tutorialOpen ? "tutorial" : "saved"}
+                      sandbox={tutorialOpen}
+                    />
+                  }
+                />
               </Routes>
             </div>
           </div>
